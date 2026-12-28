@@ -155,7 +155,7 @@ function ReConfirmContent({ header, footer }: SiteChromeSlots) {
                   fontWeight: 600,
                 }}
               >
-                Barakah Mart এর সাথে থাকার জন্য জাযাকাল্লাহ খাইরান
+                Holy Gift এর সাথে থাকার জন্য জাযাকাল্লাহ খাইরান
               </p>
               <div
                 style={{
@@ -250,7 +250,7 @@ function ReConfirmContent({ header, footer }: SiteChromeSlots) {
                   fontWeight: 600,
                 }}
               >
-                Barakah Mart এর সাথে থাকার জন্য জাযাকাল্লাহ খাইরান
+                Holy Gift এর সাথে থাকার জন্য জাযাকাল্লাহ খাইরান
               </p>
 
               <div

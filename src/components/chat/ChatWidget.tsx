@@ -19,7 +19,7 @@ import styles from "./ChatWidget.module.css";
 
 const STORAGE_KEY = "holygift_chat_conversation_id";
 const GREETING =
-  "আসসালামু আলাইকুম! আমি Barakah Mart-এর সহকারী। পণ্য খোঁজা, কার্ট, অর্ডার বা ডেলিভারির প্রশ্ন — বাংলা বা English-এ লিখুন।";
+  "আসসালামু আলাইকুম! আমি Holy Gift-এর সহকারী। পণ্য খোঁজা, কার্ট, অর্ডার বা ডেলিভারির প্রশ্ন — বাংলা বা English-এ লিখুন।";
 
 // localStorage can be blocked (private mode, storage disabled); the chat still works without it.
 const readStoredId = (): string | null => {
@@ -196,10 +196,10 @@ export default function ChatWidget() {
         <section
           className={styles.panel}
           role="dialog"
-          aria-label="Barakah Mart chat"
+          aria-label="Holy Gift chat"
         >
           <header className={styles.header}>
-            <span className={styles.headerTitle}>Barakah Mart সহায়তা</span>
+            <span className={styles.headerTitle}>Holy Gift সহায়তা</span>
             <div className={styles.headerActions}>
               <button
                 type="button"

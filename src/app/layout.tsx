@@ -16,8 +16,7 @@ const lato = Lato({
 });
 
 const baseMetadata: Metadata = {
-  title:
-    "Barakah Mart - Barakah Mart is the best level ecommerce in Bangladesh",
+  title: "Holy Gift - Holy Gift is the best level ecommerce in Bangladesh",
   description: "Best level ecommerce in Bangladesh",
   icons: {
     icon: [{ url: "/icon.png", type: "image/png" }],

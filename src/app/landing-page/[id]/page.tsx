@@ -197,9 +197,9 @@ function buildVariants(
 export async function generateMetadata({ params }: PageProps) {
   const { id } = await params;
   const page = await fetchLandingPage(id);
-  if (!page) return { title: "Landing Page - Barakah Mart" };
+  if (!page) return { title: "Landing Page - Holy Gift" };
   return {
-    title: `${page.title} - Barakah Mart`,
+    title: `${page.title} - Holy Gift`,
     description: stripHtml(
       page.shortDescription || page.description || page.subTitle || "",
     ),
