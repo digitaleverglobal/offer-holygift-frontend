@@ -392,7 +392,7 @@ export default function LandingOrderForm({
     try {
       const order = await createOrder(buildPayload("pending", normalizedPhone));
       trackPurchase(order.purchaseTracking);
-      // invoiceId is the display number (BM-xxxx); orderId is the raw stored value.
+      // invoiceId is the display number (HG-xxxx); orderId is the raw stored value.
       const invoiceId = order.invoiceId || order.orderId || String(order.Id);
       // Same hand-off as the cart checkout, so /order-success and re-confirm work alike.
       window.localStorage.setItem(
