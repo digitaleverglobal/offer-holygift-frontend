@@ -100,7 +100,7 @@ function CheckoutContent({ header, footer }: SiteChromeSlots) {
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [district, setDistrict] = useState("");
-  const [payment, setPayment] = useState<"bkash" | "nagad" | "rocket" | "cod">(
+  const [payment, setPayment] = useState<"bkash" | "nagad" | "rocket" | "cod" | "sslcommerz">(
     "cod",
   );
   const [coupon, setCoupon] = useState("");
@@ -138,6 +138,12 @@ function CheckoutContent({ header, footer }: SiteChromeSlots) {
       bg: "#404040",
     },
     {
+      id: "sslcommerz" as const,
+      label: "Online Payment",
+      number: null,
+      bg: "#111111",
+    },
+    {
       id: "bkash" as const,
       label: "bKash",
       number: settings?.bkashNumber,
@@ -155,7 +161,7 @@ function CheckoutContent({ header, footer }: SiteChromeSlots) {
       number: settings?.rocketNumber,
       bg: "#7A1FA2",
     },
-  ].filter((method) => method.id === "cod" || method.number);
+  ].filter((method) => method.id === "cod" || method.id === "sslcommerz" || method.number);
 
   useEffect(() => {
     Promise.all([
@@ -338,6 +344,32 @@ function CheckoutContent({ header, footer }: SiteChromeSlots) {
           total: grandTotal,
         }),
       );
+      if (payment === "sslcommerz") {
+        // Online payment: send the customer to SSLCommerz. The cart is cleared only
+        // after the payment is verified on /payment/result.
+        const res = await fetch("/api/payment/sslcommerz/init", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            invoiceId: order.invoiceId || order.orderId || String(order.Id),
+            amount: order.total,
+            customerName: name,
+            customerPhone: normalizedPhone,
+            customerAddress: address,
+            customerDistrict: district,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { gatewayUrl?: string; message?: string };
+        if (!res.ok || !data.gatewayUrl) {
+          // The order is saved as pending; retrying reuses it (same checkoutKey).
+          checkout.submitting.current = false;
+          setErrorMsg(data.message || "Online payment শুরু করা যায়নি। আবার চেষ্টা করুন।");
+          return;
+        }
+        checkout.complete();
+        window.location.assign(data.gatewayUrl);
+        return;
+      }
       checkout.complete();
       clearCart();
       router.push(
@@ -745,14 +777,16 @@ function CheckoutContent({ header, footer }: SiteChromeSlots) {
                             lineHeight: 1.4,
                           }}
                         >
-                          {m.number
-                            ? `Send money: ${m.number}`
+                          {m.id === "sslcommerz"
+                            ? "কার্ড, ইন্টারনেট ও মোবাইল ব্যাংকিং"
+                            : m.number
+                              ? `Send money: ${m.number}`
                             : "পণ্য হাতে পেয়ে টাকা দিন"}
                         </span>
                       </button>
                     ))}
                   </div>
-                  {payment !== "cod" && (
+                  {payment !== "cod" && payment !== "sslcommerz" && (
                     <p
                       style={{
                         margin: "8px 0 0",

@@ -116,7 +116,7 @@ export interface CreateOrderPayload {
   customerPhone: string;
   customerAddress: string;
   customerDistrict?: string;
-  paymentMethod: "bkash" | "nagad" | "rocket" | "cod";
+  paymentMethod: "bkash" | "nagad" | "rocket" | "cod" | "sslcommerz";
   items: ApiOrderItem[];
   subtotal: number;
   deliveryCharge: number;
