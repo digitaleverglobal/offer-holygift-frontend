@@ -1,27 +1,59 @@
-// SSLCommerz server-side helper. Server only: it reads the Store ID / Store Password
-// from non-public env vars, so they never reach the browser bundle.
+// SSLCommerz server-side helper. Server only: credentials never reach the browser bundle.
 //
-// Env (set in .env.local locally and in the host's environment in production):
-//   SSLCOMMERZ_STORE_ID        store id from the SSLCommerz merchant panel
-//   SSLCOMMERZ_STORE_PASSWORD  store password (keep secret)
-//   SSLCOMMERZ_IS_LIVE         "true" for live, anything else = sandbox
-//   SITE_URL                   public site origin, e.g. https://holygift.net
-//                              (used for SSLCommerz success/fail/cancel callbacks)
+// Source of credentials, in order:
+//   1. Admin panel > API Integration > Payment Gateway > SSLCommerz (stored in the backend),
+//      read from the backend's internal endpoint with the shared PROXY_SECRET.
+//   2. Fallback env vars (for deployments that have not saved the admin form yet):
+//      SSLCOMMERZ_STORE_ID, SSLCOMMERZ_STORE_PASSWORD, SSLCOMMERZ_IS_LIVE ("true" = live)
+//   SITE_URL  public site origin, e.g. https://holygift.net
+//             (used for SSLCommerz success/fail/cancel callbacks)
+
+import { BASE } from "@/lib/api";
 
 const SANDBOX_HOST = "https://sandbox.sslcommerz.com";
 const LIVE_HOST = "https://securepay.sslcommerz.com";
 
-export function sslcommerzHost(): string {
-  return process.env.SSLCOMMERZ_IS_LIVE === "true" ? LIVE_HOST : SANDBOX_HOST;
+interface SslcommerzConfig {
+  storeId: string;
+  storePassword: string;
+  host: string;
 }
 
-export function sslcommerzCredentials(): { storeId: string; storePassword: string } {
+export async function sslcommerzConfig(): Promise<SslcommerzConfig> {
+  type AdminConfig = { storeId: string; storePassword: string; isLive: boolean };
+  let fromAdmin = null as AdminConfig | null;
+  const secret = process.env.PROXY_SECRET;
+  try {
+    const res = await fetch(`${BASE}/site-settings/internal/sslcommerz`, {
+      headers: secret ? { "x-proxy-secret": secret } : {},
+      cache: "no-store",
+    });
+    if (res.ok) {
+      const json = (await res.json()) as { data?: AdminConfig | null };
+      fromAdmin = json.data ?? null;
+    }
+  } catch {
+    // Backend unreachable: fall back to env below.
+  }
+
+  if (fromAdmin) {
+    return {
+      storeId: fromAdmin.storeId,
+      storePassword: fromAdmin.storePassword,
+      host: fromAdmin.isLive ? LIVE_HOST : SANDBOX_HOST,
+    };
+  }
+
   const storeId = process.env.SSLCOMMERZ_STORE_ID;
   const storePassword = process.env.SSLCOMMERZ_STORE_PASSWORD;
   if (!storeId || !storePassword) {
-    throw new Error("SSLCommerz credentials are not configured on the server.");
+    throw new Error("SSLCommerz credentials are not configured.");
   }
-  return { storeId, storePassword };
+  return {
+    storeId,
+    storePassword,
+    host: process.env.SSLCOMMERZ_IS_LIVE === "true" ? LIVE_HOST : SANDBOX_HOST,
+  };
 }
 
 /** Public origin used to build SSLCommerz callback URLs. */
@@ -49,7 +81,7 @@ export interface InitSessionInput {
 
 /** Creates a payment session and returns the SSLCommerz hosted payment page URL. */
 export async function initSslcommerzSession(input: InitSessionInput): Promise<string> {
-  const { storeId, storePassword } = sslcommerzCredentials();
+  const { storeId, storePassword, host } = await sslcommerzConfig();
   const body = new URLSearchParams({
     store_id: storeId,
     store_passwd: storePassword,
@@ -75,7 +107,7 @@ export async function initSslcommerzSession(input: InitSessionInput): Promise<st
     value_b: input.valueB,
   });
 
-  const res = await fetch(`${sslcommerzHost()}/gwprocess/v4/api.php`, {
+  const res = await fetch(`${host}/gwprocess/v4/api.php`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
@@ -101,8 +133,8 @@ export interface ValidatedTransaction {
 
 /** Asks SSLCommerz to confirm a payment (never trust the callback body alone). */
 export async function validateSslcommerzTransaction(valId: string): Promise<ValidatedTransaction | null> {
-  const { storeId, storePassword } = sslcommerzCredentials();
-  const url = new URL(`${sslcommerzHost()}/validator/api/validationserverAPI.php`);
+  const { storeId, storePassword, host } = await sslcommerzConfig();
+  const url = new URL(`${host}/validator/api/validationserverAPI.php`);
   url.searchParams.set("val_id", valId);
   url.searchParams.set("store_id", storeId);
   url.searchParams.set("store_passwd", storePassword);

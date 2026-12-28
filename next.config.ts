@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "https://api.barakahmart.net";
+  process.env.NEXT_PUBLIC_API_URL || "https://apioffer.holygift.xyz";
 
 const nextConfig: NextConfig = {
   turbopack: {
