@@ -352,7 +352,6 @@ function CheckoutContent({ header, footer }: SiteChromeSlots) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             invoiceId: order.invoiceId || order.orderId || String(order.Id),
-            amount: order.total,
             customerName: name,
             customerPhone: normalizedPhone,
             customerAddress: address,

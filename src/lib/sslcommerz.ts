@@ -76,6 +76,9 @@ export interface InitSessionInput {
   /** Round-tripped by SSLCommerz in the callback (max 255 chars each). */
   valueA: string;
   valueB: string;
+  /** Optional marker for the callback ("scratch" = scratch card delivery charge). */
+  valueC?: string;
+  ipnUrl?: string;
   productName: string;
 }
 
@@ -106,6 +109,9 @@ export async function initSslcommerzSession(input: InitSessionInput): Promise<st
     value_a: input.valueA,
     value_b: input.valueB,
   });
+  if (input.valueC) body.set("value_c", input.valueC);
+  // Server-to-server notification; see app/api/payment/sslcommerz/ipn.
+  if (input.ipnUrl) body.set("ipn_url", input.ipnUrl);
 
   const res = await fetch(`${host}/gwprocess/v4/api.php`, {
     method: "POST",
@@ -129,6 +135,7 @@ export interface ValidatedTransaction {
   currency: string;
   value_a?: string;
   value_b?: string;
+  value_c?: string;
 }
 
 /** Asks SSLCommerz to confirm a payment (never trust the callback body alone). */

@@ -15,6 +15,7 @@ import Select, { type StylesConfig } from "react-select";
 import MarqueeBanner from "@/components/MarqueeBanner";
 import { BASE } from "@/lib/api";
 import { compressImage } from "@/lib/compressImage";
+import { DISTRICTS, scratchDeliveryCharge } from "@/data/districts";
 import { scratchCardFontClass } from "./fonts";
 import styles from "./ScratchCard.module.css";
 import type { ScratchCardPrize } from "@/services/scratchCardPrizeService";
@@ -53,10 +54,16 @@ const PHONE_PATTERN = /^01\d{9}$/;
 // Pathao rejects shorter delivery addresses.
 const MIN_ADDRESS_LENGTH = 10;
 
-type Field = "fullName" | "phone" | "address" | "image" | "prize";
+type Field = "fullName" | "phone" | "address" | "district" | "image" | "prize";
 type FieldErrors = Partial<Record<Field, string>>;
 
 const TICKET_ICON = STEPS[0].icon;
+
+interface DistrictOption {
+  value: string;
+  label: string;
+}
+const DISTRICT_OPTIONS: DistrictOption[] = DISTRICTS.map((name) => ({ value: name, label: name }));
 
 // Prizes are managed in the admin (Scratch Card > Prizes). These are the
 // built-in looks for the original prizes, and the list the form falls back to
@@ -213,7 +220,8 @@ function PrizeLabel({ prize }: { prize: PrizeOption }) {
 }
 
 // react-select styled like the form's other inputs (.input in the CSS module).
-function prizeSelectStyles(invalid: boolean): StylesConfig<PrizeOption, false> {
+// Also used by the district select; it does not depend on the option type.
+function prizeSelectStyles<T = PrizeOption>(invalid: boolean): StylesConfig<T, false> {
   return {
     control: (base, state) => ({
       ...base,
@@ -272,6 +280,9 @@ class SubmitError extends Error {
     super(message);
   }
 }
+
+// The claim was saved but the payment page could not be opened. The message is already in Bangla.
+class PaymentStartError extends Error {}
 
 // Customer-facing message for a failed submission. Only a request that never
 // got a response is blamed on the internet connection.
@@ -342,13 +353,14 @@ export default function ScratchCardClient({
   const [phone, setPhone] = useState(initialPhone);
   const [claimedPhone, setClaimedPhone] = useState<string | null>(null);
   const [address, setAddress] = useState("");
+  const [district, setDistrict] = useState("");
   const [prize, setPrize] = useState("");
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState("");
   // "checking" = looking up the phone; "uploading" = sending the form and card image.
-  const [phase, setPhase] = useState<"idle" | "checking" | "uploading">("idle");
+  const [phase, setPhase] = useState<"idle" | "checking" | "uploading" | "redirecting">("idle");
   const submitting = phase !== "idle";
   const [referenceCode, setReferenceCode] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -407,6 +419,7 @@ export default function ScratchCardClient({
     else if (address.trim().length < MIN_ADDRESS_LENGTH)
       next.address =
         "পুরো ঠিকানা লিখুন (গ্রাম/এলাকা, থানা, জেলা) — কমপক্ষে ১০ অক্ষর";
+    if (!district) next.district = "আপনার জেলা নির্বাচন করুন";
     if (!image) next.image = "স্ক্র্যাচ কার্ডের ছবি আপলোড করুন";
     if (!prize.trim()) next.prize = "আপনার প্রাপ্ত পুরস্কারটি নির্বাচন করুন";
     return next;
@@ -424,6 +437,8 @@ export default function ScratchCardClient({
     }
 
     const normalizedPhone = phone.trim();
+    // Set once the browser is sent to the payment page, so the button stays disabled.
+    let redirecting = false;
     try {
       // Check before uploading so a repeat claim doesn't upload its image for nothing.
       if (!isAdditional) {
@@ -448,6 +463,7 @@ export default function ScratchCardClient({
       body.append("fullName", fullName.trim());
       body.append("phone", normalizedPhone);
       body.append("address", address.trim());
+      body.append("district", district);
       body.append("prize", prize.trim());
       // Smaller upload = far fewer dropped connections on mobile data.
       body.append("image", await compressImage(image));
@@ -468,20 +484,46 @@ export default function ScratchCardClient({
           res.status,
           json?.message || res.statusText || "submit failed",
         );
-      // Random code (e.g. SC-7K4Q9P) support can look up in the admin panel.
-      setReferenceCode(
+      // The claim is saved as pending; its delivery charge is paid next on the payment page.
+      const reference =
         typeof json?.data?.referenceCode === "string"
           ? json.data.referenceCode
-          : null,
-      );
-      setSubmitted(true);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+          : "";
+      if (!reference) throw new SubmitError(res.status, "submit failed");
+
+      setPhase("redirecting");
+      const pay = await fetch("/api/payment/sslcommerz/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "scratch",
+          referenceCode: reference,
+          customerName: fullName.trim(),
+          customerPhone: normalizedPhone,
+          customerAddress: address.trim(),
+          customerDistrict: district,
+        }),
+      });
+      const payJson = (await pay.json().catch(() => null)) as
+        | { gatewayUrl?: string; message?: string }
+        | null;
+      if (!pay.ok || !payJson?.gatewayUrl)
+        throw new PaymentStartError(
+          payJson?.message ||
+            "অনলাইন পেমেন্ট শুরু করা যায়নি। আবার চেষ্টা করুন।",
+        );
+      redirecting = true;
+      window.location.assign(payJson.gatewayUrl);
     } catch (error) {
       // Logged so the real cause (status and server message) is visible in the browser console.
       console.error("Scratch card submit failed", error);
-      setFormError(submitErrorMessage(error));
+      setFormError(
+        error instanceof PaymentStartError
+          ? error.message
+          : submitErrorMessage(error),
+      );
     } finally {
-      setPhase("idle");
+      if (!redirecting) setPhase("idle");
     }
   };
 
@@ -501,6 +543,7 @@ export default function ScratchCardClient({
     setFullName("");
     setPhone(isAdditional ? initialPhone : "");
     setAddress("");
+    setDistrict("");
     setPrize("");
     selectImage(null);
     setErrors({});
@@ -753,6 +796,65 @@ export default function ScratchCardClient({
                       </div>
 
                       <div className={styles.field}>
+                        <label
+                          id="sc-district-label"
+                          htmlFor="sc-district"
+                          className={styles.label}
+                        >
+                          জেলা নির্বাচন করুন{" "}
+                          <span className={styles.required} aria-hidden="true">
+                            *
+                          </span>
+                        </label>
+                        <Select<DistrictOption>
+                          instanceId="sc-district"
+                          inputId="sc-district"
+                          options={DISTRICT_OPTIONS}
+                          value={
+                            district
+                              ? { value: district, label: district }
+                              : null
+                          }
+                          onChange={(option) => {
+                            setDistrict(option?.value || "");
+                            clearError("district");
+                          }}
+                          placeholder="জেলা খুঁজুন বা নির্বাচন করুন"
+                          noOptionsMessage={() => "কোনো জেলা পাওয়া যায়নি"}
+                          isSearchable
+                          menuPortalTarget={
+                            typeof document === "undefined"
+                              ? null
+                              : document.body
+                          }
+                          menuPosition="fixed"
+                          menuPlacement="auto"
+                          maxMenuHeight={320}
+                          aria-invalid={Boolean(errors.district)}
+                          aria-errormessage={
+                            errors.district ? "sc-district-error" : undefined
+                          }
+                          styles={prizeSelectStyles<DistrictOption>(
+                            Boolean(errors.district),
+                          )}
+                        />
+                        <FieldError
+                          id="sc-district-error"
+                          message={errors.district}
+                        />
+                        {district && (
+                          <p className={styles.help}>
+                            ডেলিভারি চার্জ ৳
+                            {scratchDeliveryCharge(district).toLocaleString(
+                              "bn-BD",
+                            )}{" "}
+                            ({district === "Dhaka" ? "ঢাকার ভিতরে" : "ঢাকার বাইরে"}) —
+                            এটি ফর্ম জমার পর অনলাইনে পরিশোধ করতে হবে।
+                          </p>
+                        )}
+                      </div>
+
+                      <div className={styles.field}>
                         <span className={styles.label} id="sc-image-label">
                           স্ক্র্যাচ কার্ডের ছবি{" "}
                           <span className={styles.required} aria-hidden="true">
@@ -890,7 +992,9 @@ export default function ScratchCardClient({
                           <span className={styles.spinner} aria-hidden="true" />
                           {phase === "checking"
                             ? "তথ্য যাচাই হচ্ছে..."
-                            : "ছবি আপলোড ও জমা হচ্ছে..."}
+                            : phase === "redirecting"
+                              ? "পেমেন্ট পেজে নেওয়া হচ্ছে..."
+                              : "ছবি আপলোড ও জমা হচ্ছে..."}
                         </>
                       ) : (
                         <>
